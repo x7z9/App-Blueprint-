@@ -139,6 +139,43 @@ This is a tool that writes security plans, so it is built to survive its own che
 
 ---
 
+## Two deployment shapes
+
+The same codebase produces a full server and a static CDN bundle. The difference
+is real, not cosmetic, so it is stated plainly here and in the UI.
+
+| | Server (default) | Static (`NEXT_PUBLIC_DEPLOYMENT=static`) |
+|---|---|---|
+| Generation | Server route, then persisted | In the browser |
+| Persistence | SQLite | None — `sessionStorage` for the open tab |
+| Share links | 164-bit capability tokens | Not available |
+| History (`/blueprints`) | Live list from the database | Explains why it cannot exist |
+| Exports | Streamed by the API | Built client-side, same bytes |
+| CSP | Per-request nonce | Static policy from `public/_headers` |
+| Rate limiting, audit log, AI enrichment | Yes | No |
+
+The generator is pure and deterministic, which is why the static edition is a
+real product rather than a demo. `lib/security/sha256.ts` replaces `node:crypto`
+so blueprint ids can be computed in a browser; it is tested against Node's
+implementation for byte equality.
+
+```bash
+npm run build          # server
+npm run build:static   # CDN bundle in out/
+```
+
+Some pages need a different Next route-segment config per shape. Next requires
+`dynamic` to be a literal string, so each such page has committed
+`.server.tsx` and `.static.tsx` variants and `scripts/prepare-static.mjs` stages
+the right one before a build.
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` builds and deploys the static edition. It asserts
+the export is complete before publishing: no API routes, `_headers` present, and
+every asset prefixed with the project base path (`/App-Blueprint-`). A failure
+there blocks the deploy rather than publishing a half-working site.
+
 ## Configuration
 
 | Variable | Default | Notes |

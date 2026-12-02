@@ -1,30 +1,28 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { getBlueprintByShareId } from "@/lib/server/db";
-import { isValidShareId } from "@/lib/server/share-id";
-import { BlueprintViewer } from "@/components/blueprint-viewer";
+import { StaticBlueprintPage } from "@/components/static-blueprint-page";
 
-export const dynamic = "force-dynamic";
+/**
+ * Static-build template of the blueprint viewer (GitHub Pages).
+ *
+ * There is no database and no share id to resolve, so every path renders the
+ * same shell and the blueprint is read from sessionStorage by the client
+ * component after hydration. The `[shareId]` placeholder in
+ * `generateStaticParams` exists only to give the exporter a path to write.
+ *
+ * `scripts/prepare-static.mjs` copies this file to `page.tsx` for a static
+ * build and removes it afterwards; the server build keeps `page.server.tsx`.
+ */
+export const dynamic = "force-static";
 
-export async function generateMetadata({ params }: { params: Promise<{ shareId: string }> }): Promise<Metadata> {
-  const { shareId } = await params;
-  if (!isValidShareId(shareId)) return { title: "Blueprint" };
-  const blueprint = getBlueprintByShareId(shareId);
-  if (!blueprint) return { title: "Blueprint not found" };
-  return {
-    title: `${blueprint.intake.productName} — Blueprint`,
-    description: blueprint.intake.oneLiner,
-    // Capability links must never be indexed: they grant read access.
-    robots: { index: false, follow: false, nocache: true },
-  };
+export const metadata: Metadata = {
+  title: "Your blueprint",
+  robots: { index: false, follow: false, nocache: true },
+};
+
+export function generateStaticParams(): { shareId: string }[] {
+  return [{ shareId: "generate" }];
 }
 
-export default async function BlueprintPage({ params }: { params: Promise<{ shareId: string }> }) {
-  const { shareId } = await params;
-  if (!isValidShareId(shareId)) notFound();
-
-  const blueprint = getBlueprintByShareId(shareId);
-  if (!blueprint) notFound();
-
-  return <BlueprintViewer blueprint={blueprint} shareId={shareId} />;
+export default function BlueprintPage() {
+  return <StaticBlueprintPage />;
 }
