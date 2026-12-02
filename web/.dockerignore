@@ -1,0 +1,35 @@
+# Build context exclusions.
+#
+# node_modules and .next are installed and produced inside the image. Copying
+# them in from the host can smuggle in native binaries for the wrong platform
+# and makes the first build layer enormous.
+
+node_modules
+.next
+out
+build
+dist
+coverage
+
+# Local state and secrets must never enter an image layer.
+.data
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+
+# Test and tooling artifacts.
+playwright-report
+test-results
+.turbo
+.vitest
+*.log
+
+# Editors and VCS.
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
