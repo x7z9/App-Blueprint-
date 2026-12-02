@@ -8,11 +8,16 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/card";
 import type { RiskTier } from "@/lib/domain/types";
 
+
 export const metadata: Metadata = {
   title: "Recent blueprints",
   description: "Recently generated engineering packages.",
 };
 
+/**
+ * Reads recent rows from SQLite, so it must never be cached. The static build
+ * uses `page.static.tsx` instead; see scripts/prepare-static.mjs.
+ */
 export const dynamic = "force-dynamic";
 
 export default function RecentPage() {

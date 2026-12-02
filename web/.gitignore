@@ -33,3 +33,6 @@ next-env.d.ts
 npm-debug.log*
 yarn-error.log*
 .vercel
+
+# Build-mode marker written by scripts/prepare-static.mjs
+/.build-mode

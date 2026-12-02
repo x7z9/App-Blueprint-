@@ -7,6 +7,8 @@ import { cn } from "@/lib/ui/cn";
 import { Badge, RiskBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MarkdownView } from "@/components/markdown-view";
+import { IS_STATIC } from "@/lib/deployment";
+import { downloadBlueprintJson, downloadBlueprintZip } from "@/lib/export/download";
 
 const AUDIENCE_ORDER = ["stakeholder", "engineer", "security", "operations", "contributor"] as const;
 
@@ -53,12 +55,25 @@ export function BlueprintViewer({ blueprint, shareId }: { blueprint: Blueprint; 
             <p className="mt-1 max-w-2xl text-sm text-[color:var(--text-muted)]">{blueprint.intake.oneLiner}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button href={`/api/blueprints/${shareId}/export?format=zip`} variant="accent" size="sm">
-              <Download className="h-3.5 w-3.5" aria-hidden="true" /> Package (.zip)
-            </Button>
-            <Button href={`/api/blueprints/${shareId}/export?format=json`} variant="secondary" size="sm">
-              <FileJson className="h-3.5 w-3.5" aria-hidden="true" /> JSON
-            </Button>
+            {IS_STATIC ? (
+              <>
+                <Button onClick={() => downloadBlueprintZip(blueprint)} variant="accent" size="sm">
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" /> Package (.zip)
+                </Button>
+                <Button onClick={() => downloadBlueprintJson(blueprint)} variant="secondary" size="sm">
+                  <FileJson className="h-3.5 w-3.5" aria-hidden="true" /> JSON
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button href={`/api/blueprints/${shareId}/export?format=zip`} variant="accent" size="sm">
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" /> Package (.zip)
+                </Button>
+                <Button href={`/api/blueprints/${shareId}/export?format=json`} variant="secondary" size="sm">
+                  <FileJson className="h-3.5 w-3.5" aria-hidden="true" /> JSON
+                </Button>
+              </>
+            )}
           </div>
         </div>
 

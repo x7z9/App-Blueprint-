@@ -29,6 +29,8 @@ import { categories } from "@/lib/domain/categories";
 import { validateIntake, LIMITS } from "@/lib/domain/validation";
 import { assessRisk } from "@/lib/domain/risk";
 import { applicableSteps, nextStep, previousStep, type WizardStep } from "@/lib/domain/wizard";
+import { IS_STATIC } from "@/lib/deployment";
+import { generateBlueprint } from "@/lib/generator";
 import {
   APP_STAGES,
   AUTH_METHODS,
@@ -97,14 +99,9 @@ const EMPTY_DRAFT: Intake = {
   notes: "",
 };
 
-export function Wizard({ initialCategory }: { initialCategory?: string }) {
+export function Wizard() {
   const router = useRouter();
-  const [draft, setDraft] = useState<Intake>(() => {
-    if (initialCategory && categories.some((c) => c.id === initialCategory)) {
-      return { ...EMPTY_DRAFT, categoryId: initialCategory };
-    }
-    return EMPTY_DRAFT;
-  });
+  const [draft, setDraft] = useState<Intake>(EMPTY_DRAFT);
   const [hydrated, setHydrated] = useState(false);
   const [stepId, setStepId] = useState<string>("category");
   const [submitting, setSubmitting] = useState(false);
@@ -141,6 +138,20 @@ export function Wizard({ initialCategory }: { initialCategory?: string }) {
     }, 400);
     return () => window.clearTimeout(timer);
   }, [draft, hydrated]);
+
+  // Seed the category from `?category=` on first load. Done after hydration so
+  // the page stays static (a CDN build has no server to read searchParams).
+  useEffect(() => {
+    if (!hydrated) return;
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("category");
+    if (!requested || !categories.some((c) => c.id === requested)) return;
+    setDraft((current) =>
+      // Only prefill when the user has not chosen anything yet, so a stored
+      // draft is never silently overwritten.
+      current.categoryId === "" ? { ...current, categoryId: requested } : current,
+    );
+  }, [hydrated]);
 
   const steps = useMemo(() => applicableSteps(draft), [draft]);
   const currentStep = useMemo<WizardStep>(() => steps.find((s) => s.id === stepId) ?? steps[0]!, [steps, stepId]);
@@ -198,6 +209,34 @@ export function Wizard({ initialCategory }: { initialCategory?: string }) {
     setSubmitError(null);
     setServerErrors([]);
     try {
+      // Static (CDN) build: there is no server to POST to, but the generator is
+      // a pure function, so run it here. The blueprint is handed to the viewer
+      // through sessionStorage instead of a database. Nothing is persisted and
+      // no share link is minted, because there is no one to mint it against.
+      if (IS_STATIC) {
+        const result = validateIntake(draft);
+        if (!result.ok || !result.intake) {
+          setServerErrors(result.issues);
+          setSubmitError("Some answers need attention before generating.");
+          const first = result.issues[0]?.path;
+          const target = first ? steps.find((s) => s.fields.includes(first as keyof Intake)) : undefined;
+          if (target) setStepId(target.id);
+          return;
+        }
+        const blueprint = generateBlueprint(result.intake, { now: new Date().toISOString() });
+        try {
+          window.sessionStorage.setItem("blueprint:static", JSON.stringify(blueprint));
+        } catch {
+          setSubmitError("This browser blocked session storage, so the blueprint could not be opened.");
+          return;
+        }
+        window.localStorage.removeItem(STORAGE_KEY);
+        // The blueprint id is a deterministic hash of the intake, so it is a
+        // stable, shareable-within-the-session key even without a database.
+        router.push(`/blueprint/${blueprint.id}`);
+        return;
+      }
+
       const response = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

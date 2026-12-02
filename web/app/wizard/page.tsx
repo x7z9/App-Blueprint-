@@ -6,12 +6,14 @@ export const metadata: Metadata = {
   description: "Answer eight short steps and generate a complete, validated engineering package.",
 };
 
-export default async function WizardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ category?: string }>;
-}) {
-  const { category } = await searchParams;
+/**
+ * The wizard is a client component and reads `?category=` itself after mount.
+ *
+ * Reading `searchParams` here would make the route dynamic, which a static
+ * export cannot render. Doing it in the client keeps one implementation for
+ * both build shapes and means the page itself is a cheap, cacheable shell.
+ */
+export default function WizardPage() {
   return (
     <div className="border-b border-[color:var(--border)]">
       <div className="bg-[color:var(--surface-sunken)]">
@@ -19,7 +21,7 @@ export default async function WizardPage({
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[color:var(--text-subtle)]">Blueprint generator</p>
         </div>
       </div>
-      <Wizard initialCategory={category} />
+      <Wizard />
     </div>
   );
 }

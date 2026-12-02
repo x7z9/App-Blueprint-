@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { getCategory } from "@/lib/domain/categories";
 import { assessRisk } from "@/lib/domain/risk";
 import type {
@@ -10,6 +9,7 @@ import type {
   TraceLink,
 } from "@/lib/domain/types";
 import { deepFreeze } from "@/lib/domain/safe-json";
+import { sha256Hex } from "@/lib/security/sha256";
 import { agentInstructions, buildPhases, codingPrompts } from "@/lib/generator/documents/prompts";
 import {
   apiDocument,
@@ -73,9 +73,16 @@ interface DocPlan {
   data?: (blueprint: Blueprint) => unknown;
 }
 
+/**
+ * Deterministic fingerprint of an intake.
+ *
+ * Uses the portable SHA-256 in `lib/security/sha256.ts` rather than
+ * `node:crypto` so the generator also runs in the browser, where the static
+ * (GitHub Pages) build does all generation client-side.
+ */
 function stableId(intake: Intake): string {
   const material = JSON.stringify(intake);
-  return createHash("sha256").update(material).digest("hex").slice(0, 24);
+  return sha256Hex(material).slice(0, 24);
 }
 
 function complexityOf(intake: Intake, riskScore: number): BlueprintSummary["complexity"] {

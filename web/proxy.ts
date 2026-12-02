@@ -3,6 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * Per-request Content-Security-Policy with a nonce.
  *
+ * Named `proxy.ts` because Next 16 renamed the middleware convention; the old
+ * `middleware.ts` name still works but logs a deprecation warning on every
+ * build. This file never runs in the static (GitHub Pages) build, which has no
+ * request pipeline — that build ships a static CSP from `public/_headers`.
+ *
  * A static CSP cannot use nonces. Generating the policy here means every page
  * can be strict (`script-src 'self' 'nonce-…'`, no `unsafe-inline`) while still
  * allowing the small amount of hydration Next.js needs.
@@ -40,7 +45,7 @@ function frameAncestors(request: NextRequest): string[] {
   return Array.from(ancestors);
 }
 
-export function middleware(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest): NextResponse {
   const nonce = makeNonce();
   const ancestors = frameAncestors(request);
 

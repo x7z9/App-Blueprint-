@@ -6,6 +6,7 @@ import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { themeBootstrapScript } from "@/lib/ui/theme";
+import { IS_STATIC } from "@/lib/deployment";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
@@ -56,12 +57,19 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // The nonce comes from middleware so the bootstrap script can run under a
   // strict, nonce-based CSP with no 'unsafe-inline' for scripts.
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  //
+  // A static export has no request, so it cannot read headers and has no CSP
+  // header to attach a nonce to. The bootstrap script is skipped there: the
+  // theme is still applied on the client after hydration, and the CDN build
+  // ships a static CSP via the Pages headers file instead.
+  const nonce = IS_STATIC ? undefined : (await headers()).get("x-nonce") ?? undefined;
 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
+        {IS_STATIC ? null : (
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
+        )}
       </head>
       <body className="min-h-dvh antialiased">
         <a href="#main" className="skip-link">

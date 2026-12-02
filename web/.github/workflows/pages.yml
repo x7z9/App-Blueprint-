@@ -1,0 +1,125 @@
+name: Deploy static edition to GitHub Pages
+
+# Publishes the CDN build (generator runs in the browser) to GitHub Pages.
+#
+# This workflow can also enable Pages for the repository on first run, which is
+# why it needs pages: write. The build itself is a plain `output: "export"`.
+#
+# The server edition is unaffected: API routes, SQLite persistence, nonce CSP,
+# and rate limiting all live in the normal `next build` and are exercised by
+# the "verify" workflow.
+
+on:
+  push:
+    branches:
+      - arena/cf28be25-app-blueprint
+      - main
+    paths:
+      - "web/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two deployments at once, but do not cancel one in progress:
+# a half-published site is worse than a slightly stale one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build static export
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Resolve base path
+        id: base
+        # Project sites are served from /<repo>; user sites are not.
+        run: |
+          if [[ "${{ github.event.repository.name }}" == *.github.io ]]; then
+            echo "path=" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=/${{ github.event.repository.name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build static export
+        env:
+          NEXT_PUBLIC_DEPLOYMENT: static
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.base.outputs.path }}
+          NEXT_PUBLIC_APP_URL: https://${{ github.repository_owner }}.github.io${{ steps.base.outputs.path }}
+        run: npm run build:static
+
+      - name: Verify the export looks complete
+        # Fail loudly rather than deploying a half-built site. These are the
+        # checks that would have caught the export errors found in development.
+        run: |
+          set -euo pipefail
+          test -f out/index.html
+          test -d out/_next/static
+          test -d out/wizard
+          test -d out/library
+          test -f out/og.png
+          test -f out/_headers
+          if [ -d out/api ]; then
+            echo "::error::API routes leaked into a static export"
+            exit 1
+          fi
+          # Every page must reference assets under the base path, or the CDN
+          # will serve the HTML and 404 on every script.
+          BASE="${{ steps.base.outputs.path }}"
+          if [ -n "$BASE" ]; then
+            grep -q "href=\"${BASE}/_next/" out/index.html || {
+              echo "::error::assets are not prefixed with ${BASE}"
+              exit 1
+            }
+            if grep -qE '(src|href)="/_next/' out/index.html; then
+              echo "::error::unprefixed asset references would 404 on Pages"
+              exit 1
+            fi
+          fi
+          echo "Export verified: $(find out -name '*.html' | wc -l) HTML pages"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/out
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
